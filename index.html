@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>GiftVault Decoder</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #991b1b;
+      --accent: #15803d;
+      --gold: #b45309;
+      --bg: #fef2f2;
+      --card: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 14px; background: var(--bg); color: #1e293b;
+      min-height: 100vh;
+    }
+    .container { max-width: 480px; margin: 0 auto; }
+    .card {
+      background: var(--card); border-radius: 14px; padding: 18px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.07); margin-bottom: 12px;
+      border-top: 4px solid var(--primary);
+    }
+    h2, h3 { margin-top: 0; color: var(--primary); }
+    .form-group { margin-bottom: 10px; }
+    label { font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px; display: block; }
+    input, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1;
+      font-size: 14px; font-family: inherit;
+    }
+    button {
+      width: 100%; padding: 12px; border-radius: 8px; border: none;
+      font-size: 14px; font-weight: 700; cursor: pointer; color: #fff; background: var(--primary);
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-green { background: var(--accent); }
+    .btn-gold { background: var(--gold); }
+    .btn-secondary { background: #64748b; margin-top: 8px; }
+    .btn-outline { background: transparent; color: var(--primary); border: 2px solid var(--primary); margin-top: 8px; }
+    .btn-small { width: auto; padding: 6px 10px; font-size: 12px; }
+
+    /* Reveal Box */
+    .reveal-box {
+      text-align: center; padding: 20px 14px; border-radius: 12px; margin: 12px 0;
+      background: #f8fafc; border: 2px dashed #cbd5e1;
+    }
+    .reveal-box.locked { background: #fffbeb; border-color: #f59e0b; }
+    .reveal-box.unlocked { background: #f0fdf4; border-color: #16a34a; border-style: solid; }
+    .reveal-label { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; font-weight: 700; }
+    .gibberish-text {
+      font-family: "Courier New", monospace; font-size: 22px; font-weight: 800;
+      color: #b45309; margin: 12px 0; word-break: break-word; letter-spacing: 2px;
+    }
+    .recipient-name {
+      font-size: 28px; font-weight: 800; color: #15803d; margin: 10px 0;
+    }
+    .gift-note {
+      font-size: 14px; color: #334155; font-style: italic; background: #fff;
+      padding: 10px; border-radius: 8px; border: 1px solid #bbf7d0; margin-top: 10px;
+    }
+
+    #reader { width: 100%; border-radius: 10px; overflow: hidden; background: #000; margin-top: 10px; }
+
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700;
+    }
+    .badge-locked { background: #fef3c7; color: #92400e; }
+    .badge-unlocked { background: #dcfce7; color: #166534; }
+
+    /* Switch */
+    .switch-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px; background: #f8fafc; border-radius: 10px; border: 1px solid #e2e8f0;
+      margin-bottom: 10px;
+    }
+    .gift-item {
+      border-bottom: 1px solid #f1f5f9; padding: 10px 0; font-size: 13px;
+    }
+    .gift-item:last-child { border-bottom: none; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-overlay.active { display: flex; }
+    .modal-card {
+      background: #fff; padding: 18px; border-radius: 12px; width: 100%;
+      max-width: 400px; text-align: center;
+    }
+
+    /* Print Sheet */
+    #printSheet { display: none; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .container, .modal-overlay { display: none !important; }
+      #printSheet {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        padding: 10px;
+      }
+      .print-tag {
+        border: 1px dashed #94a3b8; border-radius: 8px; padding: 10px;
+        text-align: center; page-break-inside: avoid;
+      }
+      .print-tag-title { font-size: 10px; font-weight: 700; color: #991b1b; margin-bottom: 6px; }
+      .print-qr { display: flex; justify-content: center; }
+      .print-tag-sub { font-size: 8px; color: #64748b; margin-top: 6px; word-break: break-word; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- HEADER -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <div style="font-weight:800; font-size:18px; color:var(--primary);">🎁 GiftVault</div>
+      <button onclick="openAdminModal()" class="btn-small btn-secondary" style="margin:0;">Admin</button>
+    </div>
+
+    <!-- VIEW 1: GIFT DECODER / REVEAL VIEW -->
+    <div id="decoderView" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin:0;">Gift Tag Decoder</h3>
+        <span id="globalStatusBadge" class="badge badge-locked">CHECKING...</span>
+      </div>
+
+      <div id="resultContainer" style="display:none;">
+        <div id="revealBox" class="reveal-box">
+          <div class="reveal-label">This gift is for...</div>
+          <div id="revealMainContent"></div>
+        </div>
+        <div style="font-size:11px; color:#94a3b8; text-align:center;">
+          Cipher Sentence: <span id="scannedCodeText" style="font-style:italic;"></span>
+        </div>
+      </div>
+
+      <div id="idlePrompt" style="text-align:center; padding:18px 8px; color:#64748b; font-size:14px;">
+        Scan the QR code on your gift tag using your camera or the scanner below!
+      </div>
+
+      <button onclick="startScannerView()" class="btn-green" style="margin-top:10px;">📷 Open QR Scanner</button>
+
+      <div style="margin-top:12px; padding-top:12px; border-top:1px solid #f1f5f9;">
+        <label>Or enter secret sentence manually:</label>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="manualCodeInput" placeholder="Type secret sentence...">
+          <button onclick="lookupManualCode()" class="btn-small" style="white-space:nowrap;">Decode</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: BUILT-IN QR SCANNER -->
+    <div id="scannerView" class="card" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="margin:0;">Scan Gift QR</h3>
+        <button onclick="stopScannerView()" class="btn-small btn-secondary" style="margin:0;">Back</button>
+      </div>
+      <div id="reader"></div>
+      <p style="font-size:12px; color:#64748b; text-align:center; margin-bottom:0;">
+        Point camera at any printed GiftVault QR tag.
+      </p>
+    </div>
+
+    <!-- VIEW 3: ADMIN PANEL -->
+    <div id="adminView" style="display:none;">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">Admin Controls</h3>
+          <button onclick="exitAdmin()" class="btn-small btn-secondary" style="margin:0;">Exit Admin</button>
+        </div>
+
+        <!-- Master Unlock Switch -->
+        <div class="switch-row">
+          <div>
+            <div style="font-weight:700; font-size:14px;">Reveal / Unlock Gifts</div>
+            <div id="adminLockSubtext" style="font-size:11px; color:#64748b;">Currently hiding real names</div>
+          </div>
+          <button id="toggleUnlockBtn" onclick="toggleUnlockSwitch()" class="btn-small btn-gold" style="min-width:110px;">
+            Unlock Now
+          </button>
+        </div>
+
+        <!-- Christmas Auto-Unlock Schedule -->
+        <div style="background:#f8fafc; padding:10px; border-radius:10px; border:1px solid #e2e8f0; margin-bottom:10px;">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:8px;">
+            <input type="checkbox" id="autoUnlockCheck" style="width:auto;" onchange="saveScheduleSettings()">
+            <span>Auto-unlock on scheduled date (Christmas Day)</span>
+          </label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="datetime-local" id="unlockDateInput" value="2026-12-25T00:00">
+            <button onclick="saveScheduleSettings()" class="btn-small" style="white-space:nowrap;">Save Date</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Register New Gift -->
+      <div class="card">
+        <h3>Register Secret Gift</h3>
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between;">
+            <label>Secret Sentence (Encoded in QR)</label>
+            <a href="javascript:void(0)" onclick="generateRandomSentence()" style="font-size:11px; color:var(--primary); font-weight:700;">✨ Random Sentence</a>
+          </div>
+          <input type="text" id="newSentence" placeholder="e.g., Silver bells ring at midnight">
+        </div>
+        <div class="form-group">
+          <label>True Recipient Name (Hidden until unlocked)</label>
+          <input type="text" id="newRecipient" placeholder="e.g., Ate Maria">
+        </div>
+        <div class="form-group">
+          <label>Custom Gibberish (Optional - auto-generated if blank)</label>
+          <input type="text" id="newGibberish" placeholder="Leave blank for random cipher text">
+        </div>
+        <div class="form-group">
+          <label>Personal Note (Optional - revealed with name)</label>
+          <input type="text" id="newNote" placeholder="e.g., Merry Christmas! Enjoy!">
+        </div>
+        <button onclick="registerGift()" id="registerBtn" class="btn-green">Save & Register Gift</button>
+      </div>
+
+      <!-- Gift List & Print -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <h3 style="margin:0;">Registered Gifts (<span id="giftCountBadge">0</span>)</h3>
+          <button onclick="printAllTags()" class="btn-small btn-gold">🖨️ Print All QRs</button>
+        </div>
+        <div style="margin-bottom:8px; font-size:11px; color:#64748b;">
+          <label style="display:flex; align-items:center; gap:6px; font-weight:normal;">
+            <input type="checkbox" id="printShowSentence" style="width:auto;">
+            Include secret sentence text below printed QR tags (names are never printed)
+          </label>
+        </div>
+        <div id="adminGiftList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADMIN PASSCODE -->
+  <div id="adminPasscodeModal" class="modal-overlay">
+    <div class="modal-card">
+      <h3 style="margin-top:0;">Admin Login</h3>
+      <p style="font-size:13px; color:#64748b;">Enter passcode to manage gifts & unlock switch:</p>
+      <div class="form-group">
+        <input type="password" id="adminPasscodeInput" placeholder="Enter passcode">
+      </div>
+      <button onclick="verifyAdminLogin()">Unlock Admin</button>
+      <button onclick="closeModal('adminPasscodeModal')" class="btn-secondary">Cancel</button>
+    </div>
+  </div>
+
+  <!-- MODAL: SINGLE QR PREVIEW -->
+  <div id="qrPreviewModal" class="modal-overlay">
+    <div class="modal-card">
+      <h3 style="margin-top:0;">Gift QR Tag</h3>
+      <div id="singleQrBox" style="display:flex; justify-content:center; margin:14px 0;"></div>
+      <div id="singleQrSentence" style="font-size:12px; color:#475569; margin-bottom:10px; word-break:break-word;"></div>
+      <button onclick="copyQrLink()" class="btn-outline" style="margin-bottom:8px;">📋 Copy QR Link</button>
+      <button onclick="closeModal('qrPreviewModal')" class="btn-secondary">Close</button>
+    </div>
+  </div>
+
+  <!-- HIDDEN PRINT AREA -->
+  <div id="printSheet"></div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbypA1zpK2l4HSsaaHrhwVFr_6gN2EKQ_rFBrmOzWAu-dqlXf5k0WXKRTPj-7vAS_XuM/exec";
+
+    let adminPasscode = "";
+    let adminGifts = [];
+    let currentSettings = { unlockMode: "LOCKED", autoUnlock: false, unlockDate: "2026-12-25T00:00", unlocked: false };
+    let html5QrCode = null;
+    let currentPreviewUrl = "";
+
+    const ADJECTIVES = ["Velvet", "Frosted", "Crimson", "Golden", "Silent", "Whispering", "Dancing", "Midnight", "Sparkling", "Northern"];
+    const NOUNS = ["pinecones", "reindeer", "lanterns", "snowflakes", "bells", "stockings", "chimneys", "stars", "penguins", "ribbons"];
+    const VERBS = ["glow under", "drift past", "sing near", "hide behind", "sleep beneath", "twinkle over"];
+    const PLACES = ["winter skies", "holly trees", "frozen lakes", "cozy roofs", "silver moons", "cedar woods"];
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function getBaseUrl() {
+      return window.location.origin + window.location.pathname;
+    }
+
+    function buildGiftUrl(sentence) {
+      return `${getBaseUrl()}?q=${encodeURIComponent(sentence)}`;
+    }
+
+    function extractCodeFromScan(text) {
+      const raw = text.trim();
+      try {
+        if (raw.startsWith("http://") || raw.startsWith("https://")) {
+          const url = new URL(raw);
+          const q = url.searchParams.get("q") || url.searchParams.get("code");
+          if (q) return q.trim();
+        }
+      } catch (e) {}
+      return raw;
+    }
+
+    async function initApp() {
+      // Check if URL has ?q=... or ?code=...
+      const params = new URLSearchParams(window.location.search);
+      const urlCode = params.get("q") || params.get("code");
+
+      await fetchPublicStatus();
+
+      if (urlCode) {
+        lookupGiftCode(urlCode);
+      }
+    }
+
+    async function fetchPublicStatus() {
+      try {
+        const res = await fetch(`${SCRIPT_URL}?action=status`);
+        const data = await res.json();
+        if (data.status === "success") {
+          updateStatusBadge(data.unlocked);
+        }
+      } catch (err) {
+        document.getElementById("globalStatusBadge").innerText = "OFFLINE";
+      }
+    }
+
+    function updateStatusBadge(isUnlocked) {
+      const badge = document.getElementById("globalStatusBadge");
+      if (isUnlocked) {
+        badge.innerText = "🔓 UNLOCKED";
+        badge.className = "badge badge-unlocked";
+      } else {
+        badge.innerText = "🔒 SEALED";
+        badge.className = "badge badge-locked";
+      }
+    }
+
+    function lookupManualCode() {
+      const val = document.getElementById("manualCodeInput").value.trim();
+      if (!val) return alert("Please enter a secret sentence.");
+      lookupGiftCode(val);
+    }
+
+    async function lookupGiftCode(codeText) {
+      const cleanCode = extractCodeFromScan(codeText);
+      document.getElementById("idlePrompt").style.display = "none";
+      document.getElementById("resultContainer").style.display = "block";
+      document.getElementById("scannedCodeText").innerText = cleanCode;
+
+      const box = document.getElementById("revealBox");
+      const content = document.getElementById("revealMainContent");
+      box.className = "reveal-box";
+      content.innerHTML = `<div style="padding:12px; color:#64748b;">Decoding gift tag...</div>`;
+
+      try {
+        const res = await fetch(`${SCRIPT_URL}?action=lookup&code=${encodeURIComponent(cleanCode)}`);
+        const data = await res.json();
+
+        if (data.status === "locked") {
+          updateStatusBadge(false);
+          box.className = "reveal-box locked";
+          let scheduleMsg = data.autoUnlock
+            ? `Unlocks automatically on ${data.unlockDate.replace("T", " ")}`
+            : `Locked until Santa's Admin flips the reveal switch!`;
+          content.innerHTML = `
+            <div class="gibberish-text">${escapeHtml(data.gibberish)}</div>
+            <div style="font-size:12px; color:#92400e;">🤫 ${escapeHtml(scheduleMsg)}</div>
+          `;
+        } else if (data.status === "unlocked") {
+          updateStatusBadge(true);
+          box.className = "reveal-box unlocked";
+          content.innerHTML = `
+            <div class="recipient-name">🎉 ${escapeHtml(data.recipient)}</div>
+            ${data.note ? `<div class="gift-note">"${escapeHtml(data.note)}"</div>` : ""}
+          `;
+        } else {
+          box.className = "reveal-box";
+          content.innerHTML = `<div style="color:#dc2626; font-weight:700; padding:10px;">Unrecognized gift code.</div>`;
+        }
+      } catch (err) {
+        content.innerHTML = `<div style="color:#dc2626;">Network error. Check internet connection.</div>`;
+      }
+    }
+
+    // --- QR SCANNER ---
+    function startScannerView() {
+      document.getElementById("decoderView").style.display = "none";
+      document.getElementById("scannerView").style.display = "block";
+
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 12, qrbox: { width: 240, height: 240 } },
+        (decodedText) => {
+          stopScannerView();
+          lookupGiftCode(decodedText);
+        }
+      ).catch(err => {
+        alert("Unable to access camera: " + err);
+        stopScannerView();
+      });
+    }
+
+    function stopScannerView() {
+      if (html5QrCode) {
+        html5QrCode.stop().then(() => {
+          html5QrCode.clear();
+          html5QrCode = null;
+        }).catch(() => {});
+      }
+      document.getElementById("scannerView").style.display = "none";
+      document.getElementById("decoderView").style.display = "block";
+    }
+
+    // --- ADMIN CONTROLS ---
+    function openAdminModal() {
+      if (adminPasscode) {
+        openAdminView();
+        return;
+      }
+      document.getElementById("adminPasscodeInput").value = "";
+      document.getElementById("adminPasscodeModal").classList.add("active");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("active");
+    }
+
+    async function verifyAdminLogin() {
+      const code = document.getElementById("adminPasscodeInput").value.trim();
+      if (!code) return alert("Enter passcode.");
+
+      try {
+        const res = await fetch(`${SCRIPT_URL}?action=admin_list&passcode=${encodeURIComponent(code)}`);
+        const data = await res.json();
+        if (data.status === "unauthorized") {
+          alert("Incorrect passcode.");
+          return;
+        }
+        if (data.status === "success") {
+          adminPasscode = code;
+          closeModal("adminPasscodeModal");
+          applyAdminData(data);
+          openAdminView();
+        } else {
+          alert(data.message || "Error loading admin panel.");
+        }
+      } catch (err) {
+        alert("Network error connecting to Apps Script.");
+      }
+    }
+
+    function openAdminView() {
+      stopScannerView();
+      document.getElementById("decoderView").style.display = "none";
+      document.getElementById("adminView").style.display = "block";
+    }
+
+    function exitAdmin() {
+      document.getElementById("adminView").style.display = "none";
+      document.getElementById("decoderView").style.display = "block";
+      fetchPublicStatus();
+    }
+
+    function applyAdminData(data) {
+      currentSettings = {
+        unlockMode: data.unlockMode,
+        autoUnlock: data.autoUnlock,
+        unlockDate: data.unlockDate,
+        unlocked: data.unlocked
+      };
+      adminGifts = data.gifts || [];
+      renderAdminControls();
+      renderGiftList();
+    }
+
+    function renderAdminControls() {
+      const btn = document.getElementById("toggleUnlockBtn");
+      const sub = document.getElementById("adminLockSubtext");
+      if (currentSettings.unlockMode === "UNLOCKED") {
+        btn.innerText = "Lock Gifts";
+        btn.className = "btn-small btn-secondary";
+        btn.style.margin = "0";
+        sub.innerText = "Currently REVEALING real names!";
+      } else {
+        btn.innerText = "Unlock & Share";
+        btn.className = "btn-small btn-green";
+        sub.innerText = currentSettings.unlocked
+          ? "Auto-unlocked via scheduled date!"
+          : "Currently hiding real names (gibberish mode)";
+      }
+      document.getElementById("autoUnlockCheck").checked = currentSettings.autoUnlock;
+      document.getElementById("unlockDateInput").value = currentSettings.unlockDate || "2026-12-25T00:00";
+    }
+
+    async function toggleUnlockSwitch() {
+      const nextMode = currentSettings.unlockMode === "UNLOCKED" ? "LOCKED" : "UNLOCKED";
+      await pushLockSettings(nextMode, currentSettings.autoUnlock, currentSettings.unlockDate);
+    }
+
+    async function saveScheduleSettings() {
+      const autoUnlock = document.getElementById("autoUnlockCheck").checked;
+      const unlockDate = document.getElementById("unlockDateInput").value;
+      await pushLockSettings(currentSettings.unlockMode, autoUnlock, unlockDate);
+    }
+
+    async function pushLockSettings(unlockMode, autoUnlock, unlockDate) {
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "update_lock_settings",
+            passcode: adminPasscode,
+            unlockMode,
+            autoUnlock,
+            unlockDate
+          })
+        });
+        const data = await res.json();
+        if (data.status === "success") {
+          currentSettings = {
+            unlockMode: data.unlockMode,
+            autoUnlock: data.autoUnlock,
+            unlockDate: data.unlockDate,
+            unlocked: data.unlocked
+          };
+          renderAdminControls();
+          updateStatusBadge(data.unlocked);
+        } else {
+          alert(data.message || "Failed to update settings.");
+        }
+      } catch (err) {
+        alert("Network error updating settings.");
+      }
+    }
+
+    function generateRandomSentence() {
+      const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+      document.getElementById("newSentence").value = `${pick(ADJECTIVES)} ${pick(NOUNS)} ${pick(VERBS)} ${pick(PLACES)}`;
+    }
+
+    async function registerGift() {
+      const sentence = document.getElementById("newSentence").value.trim();
+      const recipient = document.getElementById("newRecipient").value.trim();
+      const gibberish = document.getElementById("newGibberish").value.trim();
+      const note = document.getElementById("newNote").value.trim();
+
+      if (!sentence || !recipient) {
+        return alert("Secret Sentence and Recipient Name are required.");
+      }
+
+      const btn = document.getElementById("registerBtn");
+      btn.disabled = true;
+      btn.innerText = "Saving...";
+
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "register_gift",
+            passcode: adminPasscode,
+            sentence,
+            recipient,
+            gibberish,
+            note
+          })
+        });
+        const data = await res.json();
+        if (data.status === "success") {
+          document.getElementById("newSentence").value = "";
+          document.getElementById("newRecipient").value = "";
+          document.getElementById("newGibberish").value = "";
+          document.getElementById("newNote").value = "";
+          await refreshAdminList();
+        } else {
+          alert(data.message || "Failed to register gift.");
+        }
+      } catch (err) {
+        alert("Network error registering gift.");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "Save & Register Gift";
+      }
+    }
+
+    async function refreshAdminList() {
+      const res = await fetch(`${SCRIPT_URL}?action=admin_list&passcode=${encodeURIComponent(adminPasscode)}`);
+      const data = await res.json();
+      if (data.status === "success") applyAdminData(data);
+    }
+
+    function renderGiftList() {
+      document.getElementById("giftCountBadge").innerText = adminGifts.length;
+      const container = document.getElementById("adminGiftList");
+      if (adminGifts.length === 0) {
+        container.innerHTML = `<div style="text-align:center; padding:16px; color:#64748b;">No gifts registered yet.</div>`;
+        return;
+      }
+
+      container.innerHTML = adminGifts.map(g => `
+        <div class="gift-item">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <div>
+              <div style="font-weight:700; color:#15803d;">🎁 ${escapeHtml(g.recipient)}</div>
+              <div style="color:#334155; font-size:12px;">"${escapeHtml(g.sentence)}"</div>
+              <div style="color:#94a3b8; font-size:11px;">Cipher: ${escapeHtml(g.gibberish)} • Scans: ${g.scanCount}</div>
+            </div>
+            <div style="display:flex; gap:4px; flex-shrink:0;">
+              <button onclick="previewQr('${encodeURIComponent(g.sentence)}')" class="btn-small" style="background:#2563eb;">QR</button>
+              <button onclick="deleteGift('${escapeHtml(g.giftId)}')" class="btn-small" style="background:#dc2626;">✕</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function deleteGift(giftId) {
+      if (!confirm("Delete this gift entry?")) return;
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "delete_gift",
+            passcode: adminPasscode,
+            giftId
+          })
+        });
+        const data = await res.json();
+        if (data.status === "success") {
+          await refreshAdminList();
+        } else {
+          alert(data.message || "Delete failed.");
+        }
+      } catch (err) {
+        alert("Network error deleting gift.");
+      }
+    }
+
+    function previewQr(encodedSentence) {
+      const sentence = decodeURIComponent(encodedSentence);
+      currentPreviewUrl = buildGiftUrl(sentence);
+
+      const box = document.getElementById("singleQrBox");
+      box.innerHTML = "";
+      new QRCode(box, {
+        text: currentPreviewUrl,
+        width: 180,
+        height: 180,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      document.getElementById("singleQrSentence").innerText = `"${sentence}"`;
+      document.getElementById("qrPreviewModal").classList.add("active");
+    }
+
+    function copyQrLink() {
+      navigator.clipboard.writeText(currentPreviewUrl).then(() => {
+        alert("Gift QR link copied!");
+      });
+    }
+
+    function printAllTags() {
+      if (adminGifts.length === 0) return alert("Register at least one gift first.");
+
+      const showSentence = document.getElementById("printShowSentence").checked;
+      const sheet = document.getElementById("printSheet");
+      sheet.innerHTML = "";
+
+      adminGifts.forEach((g, idx) => {
+        const tag = document.createElement("div");
+        tag.className = "print-tag";
+
+        const title = document.createElement("div");
+        title.className = "print-tag-title";
+        title.innerText = "🎁 SCAN TO REVEAL";
+
+        const qrDiv = document.createElement("div");
+        qrDiv.className = "print-qr";
+
+        tag.appendChild(title);
+        tag.appendChild(qrDiv);
+
+        if (showSentence) {
+          const sub = document.createElement("div");
+          sub.className = "print-tag-sub";
+          sub.innerText = g.sentence;
+          tag.appendChild(sub);
+        }
+
+        sheet.appendChild(tag);
+
+        new QRCode(qrDiv, {
+          text: buildGiftUrl(g.sentence),
+          width: 96,
+          height: 96,
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      });
+
+      setTimeout(() => window.print(), 300);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
