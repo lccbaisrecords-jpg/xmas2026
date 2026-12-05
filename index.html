@@ -94,24 +94,95 @@
       max-width: 400px; text-align: center;
     }
 
-    /* Print Sheet */
+/* Print Sheet (A4 Sticker Layout with 1.5in QR + External Who Guide) */
     #printSheet { display: none; }
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
     @media print {
-      body { background: #fff; padding: 0; }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body { background: #fff; padding: 0; margin: 0; }
       .container, .modal-overlay { display: none !important; }
       #printSheet {
         display: grid !important;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 12px;
-        padding: 10px;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6mm 8mm;
+        width: 100%;
       }
-      .print-tag {
-        border: 1px dashed #94a3b8; border-radius: 8px; padding: 10px;
-        text-align: center; page-break-inside: avoid;
+      .print-item {
+        display: flex;
+        align-items: center;
+        gap: 3.5mm;
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
-      .print-tag-title { font-size: 10px; font-weight: 700; color: #991b1b; margin-bottom: 6px; }
-      .print-qr { display: flex; justify-content: center; }
-      .print-tag-sub { font-size: 8px; color: #64748b; margin-top: 6px; word-break: break-word; }
+      .print-cut-box {
+        border: 1.5px dashed #334155;
+        border-radius: 4px;
+        padding: 2.5mm;
+        text-align: center;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        flex-shrink: 0;
+        background: #fff;
+      }
+      .print-tag-title {
+        font-size: 8pt;
+        font-weight: 800;
+        color: #991b1b;
+        margin-bottom: 1.5mm;
+        letter-spacing: 0.3px;
+      }
+      .print-qr {
+        width: 1.5in;
+        height: 1.5in;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .print-qr img, .print-qr canvas {
+        width: 1.5in !important;
+        height: 1.5in !important;
+        max-width: none !important;
+      }
+      .print-tag-sub {
+        font-size: 6.5pt;
+        color: #64748b;
+        margin-top: 1.5mm;
+        max-width: 1.5in;
+        word-break: break-word;
+      }
+      .print-who-guide {
+        border-left: 2px solid #cbd5e1;
+        padding-left: 2.5mm;
+        font-size: 8.5pt;
+        color: #475569;
+        line-height: 1.3;
+        word-break: break-word;
+      }
+      .print-guide-badge {
+        font-size: 6.5pt;
+        font-weight: 700;
+        color: #94a3b8;
+        text-transform: uppercase;
+        margin-bottom: 2px;
+      }
+      .print-guide-name {
+        font-size: 10.5pt;
+        font-weight: 800;
+        color: #0f172a;
+      }
+      .print-guide-sentence {
+        font-size: 7pt;
+        color: #64748b;
+        font-style: italic;
+        margin-top: 2px;
+      }
     }
   </style>
 </head>
@@ -248,7 +319,7 @@
       <h3 style="margin-top:0;">Admin Login</h3>
       <p style="font-size:13px; color:#64748b;">Enter passcode to manage gifts & unlock switch:</p>
       <div class="form-group">
-        <input type="password" id="adminPasscodeInput" placeholder="Enter passcode">
+        <input type="password" id="adminPasscodeInput" placeholder="Enter passcode" onkeydown="if(event.key==='Enter') verifyAdminLogin()">
       </div>
       <button onclick="verifyAdminLogin()">Unlock Admin</button>
       <button onclick="closeModal('adminPasscodeModal')" class="btn-secondary">Cancel</button>
@@ -432,6 +503,7 @@
       }
       document.getElementById("adminPasscodeInput").value = "";
       document.getElementById("adminPasscodeModal").classList.add("active");
+      setTimeout(() => document.getElementById("adminPasscodeInput").focus(), 50);
     }
 
     function closeModal(id) {
@@ -680,9 +752,13 @@
       const sheet = document.getElementById("printSheet");
       sheet.innerHTML = "";
 
-      adminGifts.forEach((g, idx) => {
-        const tag = document.createElement("div");
-        tag.className = "print-tag";
+      adminGifts.forEach((g) => {
+        const item = document.createElement("div");
+        item.className = "print-item";
+
+        // 1. Cut-out sticker box (only the QR sticker goes inside the dashed line)
+        const cutBox = document.createElement("div");
+        cutBox.className = "print-cut-box";
 
         const title = document.createElement("div");
         title.className = "print-tag-title";
@@ -691,27 +767,38 @@
         const qrDiv = document.createElement("div");
         qrDiv.className = "print-qr";
 
-        tag.appendChild(title);
-        tag.appendChild(qrDiv);
+        cutBox.appendChild(title);
+        cutBox.appendChild(qrDiv);
 
         if (showSentence) {
           const sub = document.createElement("div");
           sub.className = "print-tag-sub";
           sub.innerText = g.sentence;
-          tag.appendChild(sub);
+          cutBox.appendChild(sub);
         }
 
-        sheet.appendChild(tag);
+        // 2. External Guide (sits outside the dashed cut line so you don't include it when cutting)
+        const guide = document.createElement("div");
+        guide.className = "print-who-guide";
+        guide.innerHTML = `
+          <div class="print-guide-badge">✂ Guide (Do Not Cut)</div>
+          <div class="print-guide-name">← ${escapeHtml(g.recipient)}</div>
+          <div class="print-guide-sentence">"${escapeHtml(g.sentence)}"</div>
+        `;
+
+        item.appendChild(cutBox);
+        item.appendChild(guide);
+        sheet.appendChild(item);
 
         new QRCode(qrDiv, {
           text: buildGiftUrl(g.sentence),
-          width: 96,
-          height: 96,
+          width: 144,
+          height: 144,
           correctLevel: QRCode.CorrectLevel.M
         });
       });
 
-      setTimeout(() => window.print(), 300);
+      setTimeout(() => window.print(), 500);
     }
 
     initApp();
