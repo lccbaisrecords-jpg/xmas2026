@@ -79,9 +79,11 @@
       margin-bottom: 10px;
     }
     .gift-item {
-      border-bottom: 1px solid #f1f5f9; padding: 10px 0; font-size: 13px;
+      border-bottom: 1px solid #f1f5f9; padding: 10px 6px; font-size: 13px;
+      border-radius: 8px; transition: background-color 0.15s ease;
     }
     .gift-item:last-child { border-bottom: none; }
+    .gift-item.selected { background: #fef3c7; }
 
     /* Modal */
     .modal-overlay {
@@ -298,9 +300,16 @@
 
       <!-- Gift List & Print -->
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
           <h3 style="margin:0;">Registered Gifts (<span id="giftCountBadge">0</span>)</h3>
-          <button onclick="printAllTags()" class="btn-small btn-gold">🖨️ Print All QRs</button>
+          <button onclick="printSelectedTags()" class="btn-small btn-gold" id="printSelectedBtn">🖨️ Print Selected (0)</button>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:6px 8px; background:#f8fafc; border-radius:8px; font-size:12px;">
+          <span style="color:#475569; font-weight:600;">Select QRs to print:</span>
+          <div style="display:flex; gap:10px;">
+            <a href="javascript:void(0)" onclick="selectAllGifts(true)" style="color:var(--accent); font-weight:700; text-decoration:none;">Select All</a>
+            <a href="javascript:void(0)" onclick="selectAllGifts(false)" style="color:#64748b; font-weight:700; text-decoration:none;">Clear</a>
+          </div>
         </div>
         <div style="margin-bottom:8px; font-size:11px; color:#64748b;">
           <label style="display:flex; align-items:center; gap:6px; font-weight:normal;">
@@ -345,6 +354,7 @@
 
     let adminPasscode = "";
     let adminGifts = [];
+    let selectedGiftIds = new Set();
     let currentSettings = { unlockMode: "LOCKED", autoUnlock: false, unlockDate: "2026-12-25T00:00", unlocked: false };
     let html5QrCode = null;
     let currentPreviewUrl = "";
@@ -653,6 +663,7 @@
         });
         const data = await res.json();
         if (data.status === "success") {
+          if (data.giftId) selectedGiftIds.add(data.giftId);
           document.getElementById("newSentence").value = "";
           document.getElementById("newRecipient").value = "";
           document.getElementById("newGibberish").value = "";
@@ -675,29 +686,63 @@
       if (data.status === "success") applyAdminData(data);
     }
 
+   function updatePrintSelectionUI() {
+      const validIds = new Set(adminGifts.map(g => g.giftId));
+      selectedGiftIds.forEach(id => {
+        if (!validIds.has(id)) selectedGiftIds.delete(id);
+      });
+      const btn = document.getElementById("printSelectedBtn");
+      if (btn) btn.innerText = `🖨️ Print Selected (${selectedGiftIds.size})`;
+    }
+
+    function toggleGiftSelection(giftId) {
+      if (selectedGiftIds.has(giftId)) {
+        selectedGiftIds.delete(giftId);
+      } else {
+        selectedGiftIds.add(giftId);
+      }
+      renderGiftList();
+    }
+
+    function selectAllGifts(selectAll) {
+      if (selectAll) {
+        adminGifts.forEach(g => selectedGiftIds.add(g.giftId));
+      } else {
+        selectedGiftIds.clear();
+      }
+      renderGiftList();
+    }
+
     function renderGiftList() {
       document.getElementById("giftCountBadge").innerText = adminGifts.length;
+      updatePrintSelectionUI();
       const container = document.getElementById("adminGiftList");
       if (adminGifts.length === 0) {
         container.innerHTML = `<div style="text-align:center; padding:16px; color:#64748b;">No gifts registered yet.</div>`;
         return;
       }
 
-      container.innerHTML = adminGifts.map(g => `
-        <div class="gift-item">
+      container.innerHTML = adminGifts.map(g => {
+        const isChecked = selectedGiftIds.has(g.giftId);
+        return `
+        <div class="gift-item ${isChecked ? "selected" : ""}">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-            <div>
-              <div style="font-weight:700; color:#15803d;">🎁 ${escapeHtml(g.recipient)}</div>
-              <div style="color:#334155; font-size:12px;">"${escapeHtml(g.sentence)}"</div>
-              <div style="color:#94a3b8; font-size:11px;">Cipher: ${escapeHtml(g.gibberish)} • Scans: ${g.scanCount}</div>
-            </div>
+            <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; flex:1; margin:0; font-weight:normal;">
+              <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleGiftSelection('${escapeHtml(g.giftId)}')" style="width:auto; margin-top:3px; transform:scale(1.2); cursor:pointer;">
+              <div>
+                <div style="font-weight:700; color:#15803d;">🎁 ${escapeHtml(g.recipient)}</div>
+                <div style="color:#334155; font-size:12px;">"${escapeHtml(g.sentence)}"</div>
+                <div style="color:#94a3b8; font-size:11px;">Cipher: ${escapeHtml(g.gibberish)} • Scans: ${g.scanCount}</div>
+              </div>
+            </label>
             <div style="display:flex; gap:4px; flex-shrink:0;">
               <button onclick="previewQr('${encodeURIComponent(g.sentence)}')" class="btn-small" style="background:#2563eb;">QR</button>
               <button onclick="deleteGift('${escapeHtml(g.giftId)}')" class="btn-small" style="background:#dc2626;">✕</button>
             </div>
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     async function deleteGift(giftId) {
@@ -745,14 +790,19 @@
       });
     }
 
-    function printAllTags() {
+    function printSelectedTags() {
       if (adminGifts.length === 0) return alert("Register at least one gift first.");
+
+      const giftsToPrint = adminGifts.filter(g => selectedGiftIds.has(g.giftId));
+      if (giftsToPrint.length === 0) {
+        return alert("Please select at least one gift to print (or click 'Select All').");
+      }
 
       const showSentence = document.getElementById("printShowSentence").checked;
       const sheet = document.getElementById("printSheet");
       sheet.innerHTML = "";
 
-      adminGifts.forEach((g) => {
+      giftsToPrint.forEach((g) => {
         const item = document.createElement("div");
         item.className = "print-item";
 
